@@ -387,6 +387,56 @@ Singleton {
         }
     }
 
+    // Display info for the OmniRoute models. Ids not listed here still get
+    // registered, just with a generic name and icon.
+    readonly property var omniroutePresentation: ({
+        "oc/deepseek-v4-flash-free": {
+            "name": "DeepSeek V4 Flash",
+            "icon": "deepseek-symbolic",
+            "description": Translation.tr("Via OmniRoute | Free general-purpose model that's also good at code. 1M context, thinking enabled"),
+        },
+        "auto/best-coding": {
+            "name": "OmniRoute Auto (code)",
+            "icon": "spark-symbolic",
+            "description": Translation.tr("Via OmniRoute | Picks the best coding model among the providers you configured, falling back when one is rate limited"),
+        },
+        "auto/best-chat": {
+            "name": "OmniRoute Auto (chat)",
+            "icon": "spark-symbolic",
+            "description": Translation.tr("Via OmniRoute | Picks the best conversational model among the providers you configured, falling back when one is rate limited"),
+        },
+    })
+
+    Process {
+        id: getOmnirouteModels
+        running: true
+        command: ["bash", "-c", `${Directories.scriptPath}/ai/show-omniroute-models.sh`.replace(/file:\/\//, "")]
+        stdout: SplitParser {
+            onRead: data => {
+                try {
+                    if (data.length === 0) return;
+                    const dataJson = JSON.parse(data);
+                    dataJson.models.forEach(model => {
+                        const presentation = root.omniroutePresentation[model] ?? {
+                            "name": model,
+                            "icon": "spark-symbolic",
+                            "description": Translation.tr("Via OmniRoute | %1").arg(model),
+                        };
+                        root.addModel(root.safeModelName(model), Object.assign({}, presentation, {
+                            "homepage": dataJson.homepage,
+                            "endpoint": dataJson.endpoint,
+                            "model": model,
+                            "requires_key": false,
+                        }));
+                    });
+                    root.modelList = Object.keys(root.models);
+                } catch (e) {
+                    console.log("Could not fetch OmniRoute models:", e);
+                }
+            }
+        }
+    }
+
     Process {
         id: getDefaultPrompts
         running: true
