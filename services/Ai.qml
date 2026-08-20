@@ -296,7 +296,12 @@ Singleton {
         }),
     }
     property var modelList: Object.keys(root.models)
-    property var currentModelId: Persistent.states?.ai?.model || modelList[0]
+    // Fall back to the first available model when the remembered one is gone,
+    // e.g. after `policies.ai: 2` hid the online models it was pointing at.
+    property var currentModelId: {
+        const remembered = Persistent.states?.ai?.model;
+        return models[remembered] ? remembered : modelList[0];
+    }
 
     property var apiStrategies: {
         "openai": openaiApiStrategy.createObject(this),
@@ -645,6 +650,15 @@ Singleton {
 
         function makeRequest() {
             const model = models[currentModelId];
+            if (!model) {
+                // Without this the request dies on an unhandled TypeError below
+                // and the user just sees their message go unanswered.
+                root.addMessage(
+                    Translation.tr("No model available\n\nPick one with `/model`. With `policies.ai: 2` only local models are listed, so make sure a local provider is running."),
+                    root.interfaceRole
+                );
+                return;
+            }
 
             // Fetch API keys if needed
             if (model?.requires_key && !KeyringStorage.loaded) KeyringStorage.fetchKeyringData();
