@@ -296,11 +296,18 @@ Singleton {
         }),
     }
     property var modelList: Object.keys(root.models)
-    // Fall back to the first available model when the remembered one is gone,
-    // e.g. after `policies.ai: 2` hid the online models it was pointing at.
+    // A model is usable only if the local-only policy allows its endpoint.
+    function modelAllowed(model) {
+        return !!model && (Config.options.policies.ai !== 2 || model.endpoint.includes("localhost"));
+    }
+
+    // Fall back to the first usable model when the remembered one is gone or
+    // disallowed, e.g. after `policies.ai: 2` hid the online models. Picking by
+    // policy matters because `extraModels` can register online models first.
     property var currentModelId: {
         const remembered = Persistent.states?.ai?.model;
-        return models[remembered] ? remembered : modelList[0];
+        if (root.modelAllowed(models[remembered])) return remembered;
+        return modelList.find(id => root.modelAllowed(models[id]));
     }
 
     property var apiStrategies: {
@@ -544,7 +551,7 @@ Singleton {
         if (modelList.indexOf(modelId) !== -1) {
             const model = models[modelId]
             // See if policy prevents online models
-            if (Config.options.policies.ai === 2 && !model.endpoint.includes("localhost")) {
+            if (!root.modelAllowed(model)) {
                 root.addMessage(
                     Translation.tr("Online models disallowed\n\nControlled by `policies.ai` config option"),
                     root.interfaceRole
