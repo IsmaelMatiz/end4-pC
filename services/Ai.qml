@@ -81,6 +81,27 @@ Singleton {
     // Gemini: https://ai.google.dev/gemini-api/docs/function-calling
     // OpenAI: https://platform.openai.com/docs/guides/function-calling
     property string currentTool: Config?.options.ai.tool ?? "search"
+    // Web search for the OpenAI and Mistral formats, backed by OmniRoute's
+    // /v1/search (see scripts/ai/web-search.sh). Gemini uses its own
+    // google_search tool instead.
+    readonly property var webSearchTool: ({
+        "type": "function",
+        "function": {
+            "name": "web_search",
+            "description": "Search the web for current information, news or anything you don't know. Returns titles, URLs and text excerpts of the top results. Cite the URLs you use.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "The search query, in the language most likely to find good results",
+                    },
+                },
+                "required": ["query"]
+            }
+        },
+    })
+
     property var tools: {
         "gemini": {
             "functions": [{"functionDeclarations": [
@@ -132,6 +153,7 @@ Singleton {
         },
         "openai": {
             "functions": [
+                root.webSearchTool,
                 {
                     "type": "function",
                     "function": {
@@ -179,11 +201,12 @@ Singleton {
                     },
                 },
             ],
-            "search": [],
+            "search": [root.webSearchTool],
             "none": [],
         },
         "mistral": {
             "functions": [
+                root.webSearchTool,
                 {
                     "type": "function",
                     "function": {
@@ -231,7 +254,7 @@ Singleton {
                     },
                 },
             ],
-            "search": [],
+            "search": [root.webSearchTool],
             "none": [],
         }
     }
@@ -874,6 +897,18 @@ Singleton {
         }
     }
 
+    Process {
+        id: webSearchProc
+        property string query: ""
+        command: ["bash", `${Directories.scriptPath}/ai/web-search.sh`.replace(/file:\/\//, ""), query]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.addFunctionOutputMessage("web_search", text.trim().length > 0 ? text : Translation.tr("No results found."));
+                requester.makeRequest();
+            }
+        }
+    }
+
     function handleFunctionCall(name, args: var, message: AiMessageData) {
         if (name === "switch_to_search_mode") {
             const modelId = root.currentModelId;
@@ -881,6 +916,17 @@ Singleton {
             root.postResponseHook = () => { root.currentTool = "functions" }
             addFunctionOutputMessage(name, Translation.tr("Switched to search mode. Continue with the user's request."))
             requester.makeRequest();
+        } else if (name === "web_search") {
+            if (!args.query || args.query.length === 0) {
+                addFunctionOutputMessage(name, Translation.tr("Invalid arguments. Must provide `query`."));
+                requester.makeRequest();
+                return;
+            }
+            const searchNote = `\n\n🔎 ${Translation.tr("Searching the web:")} *${args.query}*`;
+            message.rawContent += searchNote;
+            message.content += searchNote;
+            webSearchProc.query = args.query;
+            webSearchProc.running = true;
         } else if (name === "get_shell_config") {
             const configJson = CF.ObjectUtils.toPlainObject(Config.options)
             addFunctionOutputMessage(name, JSON.stringify(configJson));
