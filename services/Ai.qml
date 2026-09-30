@@ -405,12 +405,12 @@ Singleton {
         "free-chat": {
             "name": "OmniRoute Chat",
             "icon": "spark-symbolic",
-            "description": Translation.tr("Via OmniRoute | Free Ollama Cloud models for conversation (Gemma 4 31B first), falling back to the next one when a model fails"),
+            "description": Translation.tr("Via OmniRoute | Free models for conversation: Groq gpt-oss-120b first, then Gemini, Mistral, Ollama, OpenRouter, Kilo and LLM7 as fallbacks"),
         },
         "free-coding": {
             "name": "OmniRoute Code",
             "icon": "spark-symbolic",
-            "description": Translation.tr("Via OmniRoute | Free Ollama Cloud models for code (Nemotron 3 Ultra first), falling back to the next one when a model fails"),
+            "description": Translation.tr("Via OmniRoute | Free models for code: Gemini Flash first, then Mistral Medium, Nemotron 3 Ultra, Codestral, gpt-oss-120b and more as fallbacks"),
         },
     })
 
