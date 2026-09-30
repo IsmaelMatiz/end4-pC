@@ -32,13 +32,15 @@ grep -q '"status":"healthy"' <<<"$health" || nothing
 
 catalog=$(curl -sf --max-time 5 "${BASE}/v1/models" 2>/dev/null) || nothing
 
-PREFERRED_LIST="${PREFERRED[*]}" CATALOG="$catalog" BASE="$BASE" python3 -c '
+# The catalog goes through stdin: it's far bigger than the 128 KiB a single
+# environment variable may hold, and passing it that way makes exec fail.
+PREFERRED_LIST="${PREFERRED[*]}" BASE="$BASE" python3 -c '
 import json, os, sys
 
 base = os.environ["BASE"]
 
 try:
-    available = {m["id"] for m in json.loads(os.environ["CATALOG"])["data"]}
+    available = {m["id"] for m in json.load(sys.stdin)["data"]}
 except Exception:
     print(json.dumps({"models": []}))
     sys.exit(0)
@@ -48,4 +50,4 @@ print(json.dumps({
     "homepage": f"{base}/dashboard",
     "models": [m for m in os.environ["PREFERRED_LIST"].split() if m in available],
 }))
-'
+' <<<"$catalog"
