@@ -1,7 +1,12 @@
 import QtQuick
 
 ApiStrategy {
+    id: root
     property bool isReasoning: false
+    // Tool calls arrive split across stream chunks (id and name first, then
+    // the arguments string in pieces), keyed by index. They are assembled here
+    // and handed over once the request has finished.
+    property var pendingToolCalls: ({})
     
     function buildEndpoint(model: AiModel): string {
         // console.log("[AI] Endpoint: " + model.endpoint);
@@ -13,18 +18,50 @@ ApiStrategy {
             "model": model.model,
             "messages": [
                 {role: "system", content: systemPrompt},
-                ...messages.map(message => {
-                    return {
-                        "role": message.role,
-                        "content": message.rawContent,
-                    }
-                }),
+                ...root.toOpenAiMessages(messages),
             ],
             "stream": true,
             "tools": tools,
             "temperature": temperature,
         };
         return model.extraParams ? Object.assign({}, baseData, model.extraParams) : baseData;
+    }
+
+    // Assistant turns that called a function carry `tool_calls`, and the
+    // function's output goes back as a `tool` message with the matching id.
+    function toOpenAiMessages(messages) {
+        let lastToolCallId = "";
+        return messages.map(message => {
+            const call = message.functionCall;
+            if (message.role === "assistant" && call?.id) {
+                lastToolCallId = call.id;
+                return {
+                    "role": "assistant",
+                    "content": message.rawContent,
+                    "tool_calls": [{
+                        "id": call.id,
+                        "type": "function",
+                        "function": {
+                            "name": call.name,
+                            "arguments": JSON.stringify(call.args ?? {}),
+                        },
+                    }],
+                };
+            }
+            if (message.functionName?.length > 0 && message.functionResponse !== undefined && lastToolCallId.length > 0) {
+                const toolMessage = {
+                    "role": "tool",
+                    "tool_call_id": lastToolCallId,
+                    "content": message.functionResponse,
+                };
+                lastToolCallId = "";
+                return toolMessage;
+            }
+            return {
+                "role": message.role,
+                "content": message.rawContent,
+            };
+        });
     }
 
     function buildAuthorizationHeader(apiKeyEnvVarName: string): string {
@@ -59,6 +96,15 @@ ApiStrategy {
             }
 
             let newContent = "";
+
+            for (const toolCall of (dataJson.choices?.[0]?.delta?.tool_calls ?? [])) {
+                const index = toolCall.index ?? 0;
+                const pending = pendingToolCalls[index] ?? { id: "", name: "", arguments: "" };
+                if (toolCall.id) pending.id = toolCall.id;
+                if (toolCall.function?.name) pending.name += toolCall.function.name;
+                if (toolCall.function?.arguments) pending.arguments += toolCall.function.arguments;
+                pendingToolCalls[index] = pending;
+            }
 
             const responseContent = dataJson.choices[0]?.delta?.content || dataJson.message?.content;
             const responseReasoning = dataJson.choices[0]?.delta?.reasoning || dataJson.choices[0]?.delta?.reasoning_content;
@@ -109,12 +155,24 @@ ApiStrategy {
     }
     
     function onRequestFinished(message) {
-        // OpenAI format doesn't need special finish handling
-        return {};
+        // The UI handles one function call per turn, like the other formats.
+        const call = pendingToolCalls[Object.keys(pendingToolCalls)[0]];
+        pendingToolCalls = {};
+        if (!call?.name) return {};
+
+        let args = {};
+        try {
+            args = call.arguments.length > 0 ? JSON.parse(call.arguments) : {};
+        } catch (e) {
+            console.log("[AI] OpenAI: Could not parse tool call arguments: ", call.arguments);
+        }
+        message.functionName = call.name;
+        return { functionCall: { name: call.name, args: args, id: call.id || `call_${Date.now()}` } };
     }
     
     function reset() {
         isReasoning = false;
+        pendingToolCalls = {};
     }
 
 }

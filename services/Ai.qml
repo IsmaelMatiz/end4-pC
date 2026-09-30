@@ -13,7 +13,7 @@ import qs.services.ai
  * Basic service to handle LLM chats. Supports Google's and OpenAI's API formats.
  * Supports Gemini and OpenAI models.
  * Limitations:
- * - For now functions only work with Gemini API format
+ * - Functions work with the Gemini, OpenAI and Mistral API formats
  */
 Singleton {
     id: root
@@ -774,6 +774,14 @@ Singleton {
                 requester.markDone();
             } else if (!requester.message.done) {
                 requester.markDone();
+            }
+
+            // Strategies that assemble streamed function calls hand them over
+            // here, once the stream is over, so a follow-up request can't be
+            // started while this one is still writing into its message.
+            if (result.functionCall) {
+                requester.message.functionCall = result.functionCall;
+                root.handleFunctionCall(result.functionCall.name, result.functionCall.args, requester.message);
             }
 
             // Handle error responses
