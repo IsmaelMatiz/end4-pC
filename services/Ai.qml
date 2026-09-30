@@ -402,20 +402,15 @@ Singleton {
     // Display info for the OmniRoute models. Ids not listed here still get
     // registered, just with a generic name and icon.
     readonly property var omniroutePresentation: ({
-        "oc/deepseek-v4-flash-free": {
-            "name": "DeepSeek V4 Flash",
-            "icon": "deepseek-symbolic",
-            "description": Translation.tr("Via OmniRoute | Free general-purpose model that's also good at code. 1M context, thinking enabled"),
-        },
-        "auto/best-coding": {
-            "name": "OmniRoute Auto (code)",
+        "free-chat": {
+            "name": "OmniRoute Chat",
             "icon": "spark-symbolic",
-            "description": Translation.tr("Via OmniRoute | Picks the best coding model among the providers you configured, falling back when one is rate limited"),
+            "description": Translation.tr("Via OmniRoute | Free Ollama Cloud models for conversation (Gemma 4 31B first), falling back to the next one when a model fails"),
         },
-        "auto/best-chat": {
-            "name": "OmniRoute Auto (chat)",
+        "free-coding": {
+            "name": "OmniRoute Code",
             "icon": "spark-symbolic",
-            "description": Translation.tr("Via OmniRoute | Picks the best conversational model among the providers you configured, falling back when one is rate limited"),
+            "description": Translation.tr("Via OmniRoute | Free Ollama Cloud models for code (Nemotron 3 Ultra first), falling back to the next one when a model fails"),
         },
     })
 

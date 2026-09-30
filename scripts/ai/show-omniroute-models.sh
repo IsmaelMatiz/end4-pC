@@ -15,10 +15,12 @@ BASE="http://${OMNIROUTE_HOST}:${OMNIROUTE_PORT}"
 
 # Models to offer, in order. Edit this list to taste; ids missing from the
 # gateway's catalog are dropped automatically.
+# free-chat and free-coding are combos defined in the OmniRoute dashboard
+# (Combos) that only chain models the free tier can actually use; the
+# built-in auto/* routes also pick retired or paid ones and fail.
 PREFERRED=(
-    "oc/deepseek-v4-flash-free"
-    "auto/best-coding"
-    "auto/best-chat"
+    "free-chat"
+    "free-coding"
 )
 
 nothing() {
