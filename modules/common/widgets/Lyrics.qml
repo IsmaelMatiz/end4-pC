@@ -48,7 +48,7 @@ Item {
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: LyricsService.restartLyrics()
+                        onClicked: LyricsService.restartLyrics(true)
                     }
                 }
             }

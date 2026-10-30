@@ -17,6 +17,7 @@ Singleton {
     property int activeIndex: -1
     property string status: "loading"
     property var slots: ["", "", "", "", "", "", ""]
+    property string lastKey: ""
 
     readonly property int before: 3
     readonly property int after:  3
@@ -53,6 +54,19 @@ Singleton {
         }
     }
 
+    // MPRIS metadata usually lands in several bursts when a track starts, so
+    // coalesce them into a single fetch instead of one per property change.
+    Timer {
+        id: refetchTimer
+        interval: 700
+        repeat: false
+        onTriggered: root.restartLyrics()
+    }
+
+    function scheduleRestart() {
+        refetchTimer.restart()
+    }
+
     Process {
         id: lyricsProc
         running: false
@@ -83,30 +97,44 @@ Singleton {
         }
     }
 
-    function restartLyrics() {
+    function restartLyrics(force) {
+        const title    = root.activePlayer?.trackTitle  ?? ""
+        const artist   = root.activePlayer?.trackArtist ?? ""
+        const duration = root.activePlayer?.length      ?? 0
+        const key = `${title}§${artist}`
+
+        // Already settled on this exact track: nothing to ask for again.
+        if (!force && key === root.lastKey
+            && (root.status === "ok" || root.status === "not_found")) return
+
+        refetchTimer.stop()
         lyricsProc.running = false
         root.lyricsLines = []
         root.activeIndex = -1
         root.slots = ["", "", "", "", "", "", ""]
-        root.status = "loading"
-
-        const title    = root.activePlayer?.trackTitle  ?? ""
-        const artist   = root.activePlayer?.trackArtist ?? ""
-        const duration = root.activePlayer?.length       ?? 0
+        root.lastKey = key
 
         if (!title || !artist) { root.status = "no_info"; return }
+        root.status = "loading"
 
         lyricsProc.command = [
             "python3",
             `${Directories.scriptPath}/lyrics/lyrics.py`,
-            title, artist, String(Math.floor(duration))
+            title, artist, String(Math.floor(duration)),
+            force === true ? "force" : ""
         ]
         lyricsProc.running = true
     }
 
+    // The active player object itself is replaced when a player starts, quits
+    // or takes over playback; onTrackTitleChanged only covers changes within
+    // one and the same object.
+    onActivePlayerChanged: root.scheduleRestart()
+
     Connections {
         target: root.activePlayer
-        function onTrackTitleChanged() { root.restartLyrics() }
+        function onTrackTitleChanged() { root.scheduleRestart() }
+        function onTrackArtistChanged() { root.scheduleRestart() }
     }
 
     Component.onCompleted: root.restartLyrics()
