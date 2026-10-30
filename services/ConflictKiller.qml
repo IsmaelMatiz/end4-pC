@@ -10,6 +10,7 @@ Singleton {
     id: root
 
     property string killDialogQmlPath: FileUtils.trimFileProtocol(Quickshell.shellPath("killDialog.qml"))
+    property string checkConflictsPath: FileUtils.trimFileProtocol(Quickshell.shellPath("scripts/conflicts/check_conflicts.sh"))
 
     function load() {
         // dummy to force init
@@ -24,7 +25,7 @@ Singleton {
 
     Process {
         id: checkConflictsProc
-        command: ["bash", "-c", `echo "$(pidof kded6);$(pidof mako dunst)"`]
+        command: ["bash", root.checkConflictsPath]
         stdout: StdioCollector {
             onStreamFinished: {
                 const output = this.text;
