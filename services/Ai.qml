@@ -304,13 +304,26 @@ Singleton {
             "key_get_description": Translation.tr("**Pricing**: free. Data used for training.\n\n**Instructions**: Log into Google account, allow AI Studio to create Google Cloud project or whatever it asks, go back and click Get API key"),
             "api_format": "gemini",
         }),
-        "mistral-medium-3": aiModelComponent.createObject(this, {
-            "name": "Mistral Medium 3",
+        "mistral-medium-latest": aiModelComponent.createObject(this, {
+            "name": "Mistral Medium Latest",
             "icon": "mistral-symbolic",
             "description": Translation.tr("Online | %1's model | Delivers fast, responsive and well-formatted answers. Disadvantages: not very eager to do stuff; might make up unknown function calls").arg("Mistral"),
-            "homepage": "https://mistral.ai/news/mistral-medium-3",
+            "homepage": "https://mistral.ai",
             "endpoint": "https://api.mistral.ai/v1/chat/completions",
-            "model": "mistral-medium-2505",
+            "model": "mistral-medium-latest",
+            "requires_key": true,
+            "key_id": "mistral",
+            "key_get_link": "https://console.mistral.ai/api-keys",
+            "key_get_description": Translation.tr("**Instructions**: Log into Mistral account, go to Keys on the sidebar, click Create new key"),
+            "api_format": "mistral",
+        }),
+        "mistral-small-2603": aiModelComponent.createObject(this, {
+            "name": "Mistral Small 4",
+            "icon": "mistral-symbolic",
+            "description": Translation.tr("Online | %1's model | Delivers fast, responsive and well-formatted answers. Disadvantages: not very eager to do stuff; might make up unknown function calls").arg("Mistral"),
+            "homepage": "https://mistral.ai",
+            "endpoint": "https://api.mistral.ai/v1/chat/completions",
+            "model": "mistral-small-2603",
             "requires_key": true,
             "key_id": "mistral",
             "key_get_link": "https://console.mistral.ai/api-keys",
@@ -328,7 +341,9 @@ Singleton {
     // disallowed, e.g. after `policies.ai: 2` hid the online models. Picking by
     // policy matters because `extraModels` can register online models first.
     property var currentModelId: {
-        const remembered = Persistent.states?.ai?.model;
+        let remembered = Persistent.states?.ai?.model;
+        if (remembered === "mistral-medium-3") remembered = "mistral-medium-latest";
+        if (remembered === "mistral-small") remembered = "mistral-small-2603";
         if (root.modelAllowed(models[remembered])) return remembered;
         return modelList.find(id => root.modelAllowed(models[id]));
     }
@@ -359,16 +374,22 @@ Singleton {
     property string pendingFilePath: ""
 
     Component.onCompleted: {
+        if (Persistent.states?.ai?.model === "mistral-medium-3") {
+            Persistent.states.ai.model = "mistral-medium-latest";
+        }
         setModel(currentModelId, false, false); // Do necessary setup for model
         root.addUserModels() // Config onReadyChanged above might not fire if config is loaded before this service
     }
 
     function guessModelLogo(model) {
-        if (model.includes("llama")) return "ollama-symbolic";
-        if (model.includes("gemma")) return "google-gemini-symbolic";
-        if (model.includes("deepseek")) return "deepseek-symbolic";
-        if (/^phi\d*:/i.test(model)) return "microsoft-symbolic";
-        return "ollama-symbolic";
+        const lower = model.toLowerCase();
+        if (lower.includes("llama")) return "ollama-symbolic";
+        if (lower.includes("gemma")) return "google-gemini-symbolic";
+        if (lower.includes("deepseek")) return "deepseek-symbolic";
+        if (lower.includes("mistral") || lower.includes("mixtral") || lower.includes("ministral") || lower.includes("codestral")) return "mistral-symbolic";
+        if (lower.includes("qwen")) return "spark-symbolic";
+        if (/^phi\d*:/i.test(model) || lower.includes("phi")) return "microsoft-symbolic";
+        return "spark-symbolic";
     }
 
     function guessModelName(model) {
@@ -410,6 +431,11 @@ Singleton {
                             "endpoint": "http://localhost:11434/v1/chat/completions",
                             "model": model,
                             "requires_key": false,
+                            "extraParams": {
+                                "options": {
+                                    "num_ctx": Config?.options?.ai?.ollamaNumCtx ?? 32768
+                                }
+                            }
                         })
                     });
 
@@ -465,6 +491,46 @@ Singleton {
                 }
             }
         }
+    }
+
+    Process {
+        id: getVllmModels
+        running: true
+        command: ["bash", "-c", `${Directories.scriptPath}/ai/show-running-vllm-models.sh "${Config?.options?.ai?.vllmEndpoint ?? "http://localhost:8000"}"`.replace(/file:\/\//, "")]
+        stdout: SplitParser {
+            onRead: data => {
+                try {
+                    if (data.length === 0) return;
+                    const dataJson = JSON.parse(data);
+                    const vllmBase = (Config?.options?.ai?.vllmEndpoint ?? "http://localhost:8000").replace(/\/+$/, '');
+                    dataJson.forEach(model => {
+                        const safeModelName = root.safeModelName("vllm-" + model);
+                        const cleanModel = model.includes('/') ? model.split('/').pop() : model;
+                        root.addModel(safeModelName, {
+                            "name": `vLLM: ${guessModelName(cleanModel)}`,
+                            "icon": guessModelLogo(model),
+                            "description": Translation.tr("Local vLLM model | %1").arg(model),
+                            "homepage": "https://docs.vllm.ai",
+                            "endpoint": `${vllmBase}/v1/chat/completions`,
+                            "model": model,
+                            "requires_key": false,
+                        });
+                    });
+
+                    root.modelList = Object.keys(root.models);
+
+                } catch (e) {
+                    console.log("Could not fetch vLLM models:", e);
+                }
+            }
+        }
+    }
+
+    function refreshLocalModels() {
+        getOllamaModels.running = false;
+        getOllamaModels.running = true;
+        getVllmModels.running = false;
+        getVllmModels.running = true;
     }
 
     Process {
@@ -529,18 +595,20 @@ Singleton {
         promptLoader.reload();
     }
 
-    function addMessage(message, role) {
+    function addMessage(message, role, localFilePath = "") {
         if (message.length === 0) return;
         const aiMessage = aiMessageComponent.createObject(root, {
             "role": role,
             "content": message,
             "rawContent": message,
+            "localFilePath": localFilePath,
             "thinking": false,
             "done": true,
         });
         const id = idForMessage(aiMessage);
         root.messageIDs = [...root.messageIDs, id];
         root.messageByID[id] = aiMessage;
+        return aiMessage;
     }
 
     function removeMessage(index) {
@@ -560,13 +628,15 @@ Singleton {
     }
 
     function getModel() {
-        return models[currentModelId];
+        return models[currentModelId] ?? models[modelList[0]];
     }
 
     function setModel(modelId, feedback = true, setPersistentState = true) {
         if (!modelId) modelId = ""
-        modelId = modelId.toLowerCase()
-        if (modelList.indexOf(modelId) !== -1) {
+        // Find the real model ID case-insensitively.
+        const matchedModelId = modelList.find(id => id.toLowerCase() === modelId.toLowerCase())
+        if (matchedModelId !== undefined) {
+            modelId = matchedModelId
             const model = models[modelId]
             // See if policy prevents online models
             if (!root.modelAllowed(model)) {
@@ -816,7 +886,8 @@ Singleton {
 
     function sendUserMessage(message) {
         if (message.length === 0) return;
-        root.addMessage(message, "user");
+        const attached = root.pendingFilePath;
+        root.addMessage(message, "user", attached);
         requester.makeRequest();
     }
 
