@@ -31,6 +31,34 @@ QtObject {
         return Appearance.colors["col" + name.charAt(0).toUpperCase() + name.slice(1)] ?? Appearance.getColorFromName(name);
     }
 
+    readonly property var glassDefaults: ({
+        tintStrength: 0.3,
+        rimWidth: 16,
+        pull: 26,
+        split: 0.06,
+        haze: 3,
+        vividness: 1.3,
+        sheen: 0.55
+    })
+
+    function glassSlider(prop, scale, from, to) {
+        const glass = () => Config.options.background.widgets.glass;
+        const def = glassDefaults[prop];
+        return {
+            type: "slider",
+            get: () => glass()[prop] * scale,
+            set: v => { glass()[prop] = Math.round(v) / scale; },
+            from: from, to: to, stopIndicatorValues: [], usePercentTooltip: false,
+            defaultValue: def * scale,
+            reset: () => { glass()[prop] = def; }
+        };
+    }
+
+    function resetGlass() {
+        const glass = Config.options.background.widgets.glass;
+        for (const prop of Object.keys(glassDefaults)) glass[prop] = glassDefaults[prop];
+    }
+
     function controlFor(key) {
         return custom[key] ?? hyprControls[key] ?? null;
     }
@@ -106,6 +134,8 @@ QtObject {
         "interface:Dock/Style": { type: "select", get: () => Config.options.dock.style, set: v => { Config.options.dock.style = v; }, options: [{ displayName: Translation.tr("Float"), icon: "call_to_action", value: "float" }, { displayName: Translation.tr("Hug"), icon: "dock_to_bottom", value: "hug" }] },
         "interface:Dock/Position": { type: "select", get: () => Config.options.dock.position, set: v => { Config.options.dock.position = v; }, options: [{ displayName: Translation.tr("Left"), icon: "dock_to_left", value: "left" }, { displayName: Translation.tr("Bottom"), icon: "dock_to_bottom", value: "bottom" }, { displayName: Translation.tr("Right"), icon: "dock_to_right", value: "right" }] },
         "interface:Dock/Previews": { type: "switch", get: () => Config.options.dock.showPreviews, set: v => { Config.options.dock.showPreviews = v; } },
+        "interface:Dock/Tooltips": { type: "switch", get: () => Config.options.dock.showTooltips, set: v => { Config.options.dock.showTooltips = v; } },
+        "interface:Dock/Scroll windows": { type: "switch", get: () => Config.options.dock.scrollToCycleWindows, set: v => { Config.options.dock.scrollToCycleWindows = v; } },
         "interface:Dock/Icon size": { type: "spin", get: () => Config.options.dock.iconSize, set: v => { Config.options.dock.iconSize = v; }, from: 20, to: 48, stepSize: 1 },
         "interface:Dock/Icon spacing": { type: "spin", get: () => Config.options.dock.iconSpacing, set: v => { Config.options.dock.iconSpacing = v; }, from: 0, to: 12, stepSize: 1 },
         "interface:Dock/Radius": { type: "spin", get: () => Config.options.dock.radius, set: v => { Config.options.dock.radius = v; }, from: 0, to: 40, stepSize: 1 },
@@ -139,6 +169,14 @@ QtObject {
         "desktop:Visualizer height": { type: "slider", get: () => Config.options.background.widgets.visualizer.height, set: v => { Config.options.background.widgets.visualizer.height = Math.round(v); }, from: 120, to: 600, stopIndicatorValues: [], usePercentTooltip: false },
         "desktop:Visualizer size": { type: "slider", get: () => Config.options.background.widgets.visualizer.ringSize, set: v => { Config.options.background.widgets.visualizer.ringSize = Math.round(v); }, from: 200, to: 900, stopIndicatorValues: [], usePercentTooltip: false },
         "interface:Glass tint": { type: "select", get: () => Config.options.background.widgets.glass.tint, set: v => { Config.options.background.widgets.glass.tint = v; }, options: [{ displayName: Translation.tr("Transparent"), icon: "opacity", value: "transparent" }, { displayName: Translation.tr("Primary"), icon: "palette", value: "primary" }, { displayName: Translation.tr("Black"), icon: "contrast", value: "black" }] },
+        "interface:Glass tint strength": glassSlider("tintStrength", 100, 0, 100),
+        "interface:Glass bezel": glassSlider("rimWidth", 1, 4, 40),
+        "interface:Glass refraction": glassSlider("pull", 1, 0, 80),
+        "interface:Glass dispersion": glassSlider("split", 100, 0, 30),
+        "interface:Glass blur": glassSlider("haze", 1, 1, 16),
+        "interface:Glass vividness": glassSlider("vividness", 100, 50, 200),
+        "interface:Glass shine": glassSlider("sheen", 100, 0, 150),
+        "interface:Glass reset": { type: "action", run: () => resetGlass() },
         "interface:Glassy UI": { type: "switch", get: () => Config.options.background.widgets.glass.enable, set: v => { Config.options.background.widgets.glass.enable = v; } },
         "desktop:Text enable": { type: "switch", get: () => Config.options.background.widgets.customText.enable, set: v => { Config.options.background.widgets.customText.enable = v; } },
         "desktop:Text shadow": { type: "switch", get: () => Config.options.background.widgets.customText.shadow, set: v => { Config.options.background.widgets.customText.shadow = v; } },
@@ -187,7 +225,7 @@ QtObject {
 
     readonly property var sections: [
         {
-            page: Translation.tr("Bar"), title: Translation.tr("AI Usage"), icon: "neurology", cards: [
+            page: Translation.tr("Bar"), title: Translation.tr("AI Usage"), icon: "neurology", requires: "aiUsage", cards: [
                 { type: "toggle", key: "bar:Claude Code", title: Translation.tr("Claude Code"), icon: "terminal", kw: "ai usage provider anthropic enable disable" },
                 { type: "toggle", key: "bar:Codex", title: Translation.tr("Codex"), icon: "code", kw: "ai usage provider openai enable disable" }
             ]
@@ -304,6 +342,19 @@ QtObject {
             ]
         },
         {
+            page: Translation.tr("Interface"), title: Translation.tr("Glass"), icon: "water_drop", when: "glass", cards: [
+                { type: "select", w: 4, key: "interface:Glass tint", title: Translation.tr("Glass tint"), icon: "colorize", kw: "glass glassy tint color transparent primary black" },
+                { type: "slider", key: "interface:Glass tint strength", title: Translation.tr("Tint strength (%)"), icon: "colorize", percent: false },
+                { type: "slider", key: "interface:Glass bezel", title: Translation.tr("Edge width (px)"), icon: "crop_free", percent: false },
+                { type: "slider", key: "interface:Glass refraction", title: Translation.tr("Refraction"), icon: "lens_blur", percent: false },
+                { type: "slider", key: "interface:Glass dispersion", title: Translation.tr("Color split (%)"), icon: "gradient", percent: false },
+                { type: "slider", key: "interface:Glass blur", title: Translation.tr("Blur"), icon: "blur_on", percent: false },
+                { type: "slider", key: "interface:Glass vividness", title: Translation.tr("Vividness (%)"), icon: "palette", percent: false },
+                { type: "slider", key: "interface:Glass shine", title: Translation.tr("Edge shine (%)"), icon: "flare", percent: false },
+                { type: "reset", key: "interface:Glass reset", title: Translation.tr("Reset glass"), icon: "restart_alt" }
+            ]
+        },
+        {
             page: Translation.tr("Interface"), title: Translation.tr("Left Sidebar"), icon: "splitscreen_left", cards: [
                 { type: "toggle", key: "interface:Left Sidebar/Enable", title: Translation.tr("Media player"), icon: "music_note" },
                 { type: "toggle", key: "interface:Follow Album Colors", title: Translation.tr("Album colors"), icon: "palette" },
@@ -365,6 +416,8 @@ QtObject {
                 { type: "toggle", key: "interface:Show Apps Button", title: Translation.tr("Apps button"), icon: "apps" },
                 { type: "toggle", key: "interface:Tint app icons", title: Translation.tr("Tint app icons"), icon: "palette" },
                 { type: "toggle", key: "interface:Dock/Previews", title: Translation.tr("Window previews"), icon: "preview" },
+                { type: "toggle", key: "interface:Dock/Tooltips", title: Translation.tr("App name tooltips"), icon: "tooltip", kw: "dock tooltip label name hover" },
+                { type: "toggle", key: "interface:Dock/Scroll windows", title: Translation.tr("Scroll to switch windows"), icon: "swap_vert", kw: "dock scroll wheel cycle switch windows focus" },
                 { type: "spin", key: "interface:Dock/Icon size", title: Translation.tr("Icon size"), icon: "photo_size_select_large" },
                 { type: "spin", key: "interface:Dock/Icon spacing", title: Translation.tr("Icon spacing"), icon: "space_bar" }
             ]
@@ -757,6 +810,11 @@ QtObject {
             page: Translation.tr("Services"), title: Translation.tr("Search"), icon: "search", cards: [
                 { type: "toggle", key: "services:Use Levenshtein distance-based algorithm instead of fuzzy", title: Translation.tr("Levenshtein search"), icon: "manage_search" },
                 { type: "toggle", key: "services:Show clipboard preview popups", title: Translation.tr("Clipboard previews"), icon: "preview" },
+                { type: "toggle", key: "services:File & folder search (/)", title: Translation.tr("File search (/)"), icon: "folder_open", kw: "omni search file folder path launcher" },
+                { type: "toggle", key: "services:Browser & launcher history suggestions", title: Translation.tr("Browser history"), icon: "history", kw: "omni search browser history firefox zen suggestions" },
+                { type: "toggle", key: "services:Direct URL / domain launch", title: Translation.tr("Direct URL launch"), icon: "language", kw: "omni search url domain website browser" },
+                { type: "toggle", key: "services:AI quick-launch shortcuts", title: Translation.tr("AI shortcuts"), icon: "neurology", kw: "omni search ai gpt chatgpt claude" },
+                { type: "toggle", key: "services:Spotify play & queue shortcuts", title: Translation.tr("Spotify shortcuts"), icon: "queue_music", kw: "omni search spotify play queue music" },
                 { type: "text", w: 2, key: "services:Base URL", title: Translation.tr("Web search base URL"), icon: "travel_explore" },
                 { type: "text", key: "services:Prefix action", title: Translation.tr("Prefix: Action"), icon: "bolt" },
                 { type: "text", key: "services:Prefix clipboard", title: Translation.tr("Prefix: Clipboard"), icon: "content_paste" },

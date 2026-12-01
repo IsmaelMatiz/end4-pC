@@ -280,6 +280,13 @@ Singleton {
                     property JsonObject glass: JsonObject {
                         property bool enable: false
                         property string tint: "transparent"
+                        property real tintStrength: 0.3
+                        property real rimWidth: 16
+                        property real pull: 26
+                        property real split: 0.06
+                        property real haze: 3
+                        property real vividness: 1.3
+                        property real sheen: 0.55
                     }
                     property bool shadow: true
                     property list<string> menuHidden: []
@@ -669,6 +676,8 @@ Singleton {
                 property real radius: 23
                 property bool followFrameColor: false
                 property bool showPreviews: true
+                property bool showTooltips: true // App name on hover; shown in the preview header when previews open
+                property bool scrollToCycleWindows: false // Scroll on an app icon to focus its next/previous window
                 property real iconSize: 33
                 property real iconSpacing: 0
                 property bool showPinButton: true
@@ -867,6 +876,13 @@ Singleton {
                 property JsonObject imageSearch: JsonObject {
                     property string imageSearchEngineBaseUrl: "https://lens.google.com/uploadbyurl?url="
                     property bool useCircleSelection: false
+                }
+                property JsonObject omni: JsonObject {
+                    property bool enableFileSearch: false // Opt-in: "/" path & file search
+                    property bool enableBrowserHistory: false // Opt-in: read-only browser & launcher history suggestions
+                    property bool enableDirectUrl: false // Opt-in: launch typed domains/URLs directly
+                    property bool enableAiShortcuts: false // Opt-in: gpt / chatgpt / claude / ai prefixes
+                    property bool enableSpotify: false // Opt-in: p <song> / q <song> prefixes + queue daemon
                 }
             }
 
